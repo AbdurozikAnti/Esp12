@@ -1,0 +1,107 @@
+-- ESP Script with Toggle (Safe for your own game)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Camera = workspace.CurrentCamera
+local LocalPlayer = Players.LocalPlayer
+
+-- Хранилище ESP объектов
+local espObjects = {}
+local espEnabled = false -- по умолчанию выключено
+
+-- Создание ESP (Line + Box + Highlight)
+local function createESP(player)
+    if espObjects[player] then return end
+
+    local line = Drawing.new("Line")
+    line.Thickness = 1.5
+    line.Color = Color3.fromRGB(0, 255, 0)
+    line.Visible = false
+
+    local box = Drawing.new("Square")
+    box.Thickness = 1.5
+    box.Color = Color3.fromRGB(0, 255, 0)
+    box.Filled = false
+    box.Visible = false
+
+    local highlight = Instance.new("Highlight")
+    highlight.FillColor = Color3.fromRGB(0, 255, 0)
+    highlight.OutlineColor = Color3.new(1,1,1)
+    highlight.FillTransparency = 0.7
+    highlight.OutlineTransparency = 0
+    highlight.Enabled = false
+    highlight.Parent = player.Character
+
+    espObjects[player] = {line = line, box = box, highlight = highlight}
+end
+
+-- Удаление ESP
+local function removeESP(player)
+    if espObjects[player] then
+        espObjects[player].line:Remove()
+        espObjects[player].box:Remove()
+        espObjects[player].highlight:Destroy()
+        espObjects[player] = nil
+    end
+end
+
+-- Обновление ESP
+RunService.RenderStepped:Connect(function()
+    if not espEnabled then
+        for _, obj in pairs(espObjects) do
+            obj.line.Visible = false
+            obj.box.Visible = false
+            obj.highlight.Enabled = false
+        end
+        return
+    end
+
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            if not espObjects[player] then
+                createESP(player)
+            end
+
+            local root = player.Character.HumanoidRootPart
+            local vector, onScreen = Camera:WorldToViewportPoint(root.Position)
+            local esp = espObjects[player]
+
+            if onScreen then
+                local distance = (Camera.CFrame.Position - root.Position).Magnitude
+                local size = math.clamp(1000 / distance, 30, 200)
+
+                -- Линия
+                esp.line.From = Vector2.new(Camera.ViewportSize.X/2, Camera.ViewportSize.Y)
+                esp.line.To = Vector2.new(vector.X, vector.Y)
+                esp.line.Visible = true
+
+                -- Box
+                esp.box.Position = Vector2.new(vector.X - size/2, vector.Y - size/2)
+                esp.box.Size = Vector2.new(size, size*1.5)
+                esp.box.Visible = true
+
+                -- Подсветка
+                esp.highlight.Enabled = true
+            else
+                esp.line.Visible = false
+                esp.box.Visible = false
+                esp.highlight.Enabled = false
+            end
+        else
+            removeESP(player)
+        end
+    end
+end)
+
+-- Очистка при выходе игрока
+Players.PlayerRemoving:Connect(function(player)
+    removeESP(player)
+end)
+
+-- Переключение по клавише "E"
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if not gameProcessed and input.KeyCode == Enum.KeyCode.E then
+        espEnabled = not espEnabled
+        print("ESP:", espEnabled and "Включен" or "Выключен")
+    end
+end)
